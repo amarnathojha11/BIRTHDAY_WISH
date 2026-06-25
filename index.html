@@ -154,10 +154,27 @@ body{font-family:'Nunito',sans-serif;background:linear-gradient(135deg,#ffe0f0 0
 
 /* GLOW for lights */
 @keyframes glowPulse{from{opacity:.55;filter:brightness(.85) drop-shadow(0 0 3px currentColor)}to{opacity:1;filter:brightness(1.5) drop-shadow(0 0 10px currentColor)}}
+
+/* ── MUSIC CONTROL FLOATING BUTTON ── */
+.music-control{position:fixed;bottom:clamp(18px,4vw,30px);right:clamp(18px,4vw,30px);z-index:9999;display:none;align-items:center;justify-content:center;width:clamp(48px,10vw,58px);height:clamp(48px,10vw,58px);border-radius:50%;background:linear-gradient(135deg,#ff85b3,#e75480);border:2px solid rgba(255,255,255,.7);box-shadow:0 6px 28px rgba(231,84,128,.55);cursor:pointer;transition:transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .25s;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font-size:clamp(1.3rem,4vw,1.6rem);color:#fff;user-select:none;-webkit-user-select:none}
+.music-control:hover{transform:scale(1.12);box-shadow:0 10px 36px rgba(231,84,128,.7)}
+.music-control:active{transform:scale(.92)}
+.music-control .mc-label{position:absolute;bottom:-22px;font-size:.55rem;font-weight:700;color:var(--text-light);background:rgba(255,255,255,.7);padding:0 8px;border-radius:12px;white-space:nowrap;letter-spacing:.3px}
+
+/* ── REFRESH BUTTON (clean, borderless, small) ── */
+.refresh-btn{display:inline-flex;align-items:center;justify-content:center;width:clamp(32px,6vw,40px);height:clamp(32px,6vw,40px);border-radius:50%;background:transparent;border:none;font-size:clamp(1.4rem,4.5vw,1.8rem);color:var(--pink-deep);cursor:pointer;transition:transform .4s cubic-bezier(.34,1.56,.64,1),color .25s;touch-action:manipulation;-webkit-tap-highlight-color:transparent;padding:0;line-height:1;margin-top:18px; /* below celebrate button */ outline:none}
+.refresh-btn:hover{transform:rotate(180deg) scale(1.15);color:#e75480;}
+.refresh-btn:active{transform:rotate(180deg) scale(.9);}
 </style>
 </head>
 <body>
 <div id="heart-bg" aria-hidden="true"></div>
+
+<!-- MUSIC CONTROL (floating) -->
+<div class="music-control" id="music-control" role="button" tabindex="0" aria-label="Toggle music">
+  <span id="music-control-icon">⏸️</span>
+  <span class="mc-label">🎵</span>
+</div>
 
 <!-- PAGE 1 -->
 <section class="page active" id="page-1">
@@ -316,6 +333,8 @@ body{font-family:'Nunito',sans-serif;background:linear-gradient(135deg,#ffe0f0 0
     <p class="subtitle" style="margin-bottom:4px;font-size:clamp(.82rem,3vw,.93rem)">May this year bring you joy, laughter, adventures, and every dream your beautiful heart deserves!</p>
     <div style="font-size:clamp(1rem,4vw,1.3rem);letter-spacing:clamp(3px,2vw,6px);margin:10px 0">🌟 🦋 🌸 🦄 🌸 🦋 🌟</div>
     <button class="btn-primary" onclick="celebrateAgain()">Celebrate Again! 🎊</button>
+    <!-- ── REFRESH BUTTON – clean, borderless, below celebrate ── -->
+    <button class="refresh-btn" onclick="refreshSite()" title="Refresh this page" aria-label="Refresh page">⟳</button>
   </div>
 </section>
 
@@ -323,46 +342,51 @@ body{font-family:'Nunito',sans-serif;background:linear-gradient(135deg,#ffe0f0 0
 // ── MUSIC PLAYER ──────────────────────────────────────────
 var audioPlayer = null;
 var isMusicPlaying = false;
+var musicEnded = false;
+
+// Music control DOM refs
+var musicControl = document.getElementById('music-control');
+var musicControlIcon = document.getElementById('music-control-icon');
 
 function playBirthdayMusic() {
   try {
-    // Option 2: Public URL (currently active)
-    // var musicUrl = 'https://www.image2url.com/r2/default/audio/1781862297971-264195b5-73e6-48a7-963c-a564b8f9b307.mp3';
-    
-    //  Option 1: Local file (commented out)
     var musicUrl = './audio/happybirthday.mp3';
     
-    
-    // If player already exists, just play it
     if (audioPlayer) {
       if (isMusicPlaying) {
         audioPlayer.pause();
         isMusicPlaying = false;
+        updateMusicControlUI();
       } else {
         audioPlayer.play();
         isMusicPlaying = true;
+        updateMusicControlUI();
       }
       return;
     }
     
-    // Create new audio player
     audioPlayer = new Audio(musicUrl);
-    audioPlayer.loop = true;
+    audioPlayer.loop = false;
     audioPlayer.volume = 0.7;
     
     audioPlayer.addEventListener('canplaythrough', function() {
       audioPlayer.play();
       isMusicPlaying = true;
+      musicEnded = false;
+      showMusicControl();
+      updateMusicControlUI();
     });
     
     audioPlayer.addEventListener('error', function(e) {
       console.log('Error loading music:', e);
-      // Fallback: try local file if URL fails
-      if (musicUrl.includes('soundhelix')) {
-        console.log('Trying local fallback...');
-        audioPlayer.src = 'audio/happybirthday.mp3';
-        audioPlayer.load();
-      }
+    });
+    
+    // ── FIX: when music ends, just update UI, keep control visible ──
+    audioPlayer.addEventListener('ended', function() {
+      isMusicPlaying = false;
+      musicEnded = true;
+      updateMusicControlUI(); // show ▶️
+      // do NOT hide control – user can replay
     });
     
     audioPlayer.load();
@@ -372,11 +396,63 @@ function playBirthdayMusic() {
   }
 }
 
+function toggleMusic() {
+  if (!audioPlayer) return;
+  if (musicEnded) {
+    // Replay
+    musicEnded = false;
+    audioPlayer.currentTime = 0;
+    audioPlayer.play();
+    isMusicPlaying = true;
+    showMusicControl();
+    updateMusicControlUI();
+    return;
+  }
+  if (isMusicPlaying) {
+    audioPlayer.pause();
+    isMusicPlaying = false;
+  } else {
+    audioPlayer.play();
+    isMusicPlaying = true;
+  }
+  updateMusicControlUI();
+}
+
+function showMusicControl() {
+  musicControl.style.display = 'flex';
+  musicControl.style.animation = 'cardPop .4s cubic-bezier(.34,1.56,.64,1) both';
+}
+
+function hideMusicControl() {
+  musicControl.style.display = 'none';
+}
+
+function updateMusicControlUI() {
+  if (!musicControlIcon) return;
+  musicControlIcon.textContent = isMusicPlaying ? '⏸️' : '▶️';
+}
+
 function stopMusic() {
   if (audioPlayer) {
     audioPlayer.pause();
     isMusicPlaying = false;
+    musicEnded = true;
+    hideMusicControl();
   }
+}
+
+// ── stop music when tab hidden (but keep control visible) ──
+document.addEventListener('visibilitychange', function() {
+  if (document.hidden && audioPlayer && isMusicPlaying) {
+    audioPlayer.pause();
+    isMusicPlaying = false;
+    updateMusicControlUI();
+  }
+});
+
+// ── refresh site ──
+function refreshSite() {
+  location.reload();
 }
 
 // ── STATE ──────────────────────────────────────────────────
@@ -384,7 +460,7 @@ var cur = 1;
 var cakeCut = false, isDragging = false, startX = 0, startY = 0;
 var noCount = 0, noOffX = 0, noOffY = 0;
 var letterBuilt = false;
-var p3Stage = 0; // 0=lights, 1=music, 2=decorate
+var p3Stage = 0;
 var lightsLit = false;
 
 // ── NAVIGATE ───────────────────────────────────────────────
@@ -415,12 +491,12 @@ function resetP3() {
     b.style.opacity = '0'; b.style.animation = ''; b.style.transition = '';
   });
   stopMusic();
+  hideMusicControl();
 }
 
 function p3Step() {
   var btn = document.getElementById('p3-btn');
   if (p3Stage === 0) {
-    // Turn on lights
     animateLights();
     btn.disabled = true;
     setTimeout(function() {
@@ -429,7 +505,6 @@ function p3Step() {
       p3Stage = 1;
     }, 1800);
   } else if (p3Stage === 1) {
-    // Play music
     playBirthdayMusic();
     btn.textContent = '🎊 Decorate!';
     p3Stage = 2;
@@ -512,7 +587,7 @@ function animateLights() {
   });
 }
 
-// ── NO BUTTON — stays inside card ──────────────────────────
+// ── NO BUTTON ──────────────────────────────────────────────
 function moveNoBtn() {
   var btn  = document.getElementById('no-btn');
   var area = document.getElementById('no-area');
@@ -522,7 +597,6 @@ function moveNoBtn() {
   var aH   = Math.max(area.offsetHeight, 100);
   var btnW = Math.max(btn.offsetWidth,   85);
   var btnH = Math.max(btn.offsetHeight,  44);
-  // safe travel range — button always stays fully inside area
   var maxX = Math.floor((aW - btnW) / 2) - 4;
   var maxY = Math.floor((aH - btnH) / 2) - 4;
   if (maxX < 1) maxX = 1;
@@ -543,19 +617,12 @@ function initNoBtn() {
   var btn  = document.getElementById('no-btn');
   var area = document.getElementById('no-area');
   if (!btn || !area) return;
-
-  // DESKTOP: move when mouse enters the whole area (not just the button)
   area.addEventListener('mouseenter', function(e) { moveNoBtn(); });
-  // Also move if mouse gets close to button
   btn.addEventListener('mouseover',   function(e) { moveNoBtn(); });
-
-  // MOBILE: move on any touch anywhere inside the area
   area.addEventListener('touchstart', function(e) {
     e.preventDefault();
     moveNoBtn();
   }, { passive: false });
-
-  // Prevent actual click/tap on the button from doing anything
   btn.addEventListener('click',     function(e) { e.preventDefault(); moveNoBtn(); });
   btn.addEventListener('touchend',  function(e) { e.preventDefault(); }, { passive: false });
 }
@@ -663,7 +730,7 @@ function showAllOpenedMsg(){
 
 function tryGiftsNext(){
   if(openedGifts<wishes.length){
-    showToast('🎁 Open all '+(wishes.length-openedGifts)+' remaining gift'+(wishes.length-openedGifts>1?'s':'+')+' first! Tap each one! 😊');
+    showToast('🎁 Open all '+(wishes.length-openedGifts)+' remaining gift'+(wishes.length-openedGifts>1?'s':'')+' first! Tap each one! 😊');
   } else {
     goToPage(6);
   }
@@ -678,7 +745,7 @@ function showToast(msg){
   setTimeout(function(){
     t.style.transition='opacity .4s'; t.style.opacity='0';
     setTimeout(function(){if(t.parentNode)t.remove();},400);
-  },2800);
+  },2000);
 }
 
 // ── LETTER ─────────────────────────────────────────────────
@@ -711,7 +778,6 @@ function launchFinal(){
   setTimeout(function(){launchConfetti(70);},2400);
 }
 function celebrateAgain(){
-  // ADD on top of existing — don't clear so it feels cumulative
   launchConfetti(100); launchBalloons(8);
   setTimeout(function(){launchConfetti(60);},1800);
 }
@@ -768,6 +834,17 @@ function buildHearts(){
     bg.appendChild(el);
   }
 }
+
+// ── MUSIC CONTROL CLICK ────────────────────────────────────
+musicControl.addEventListener('click', function(e) {
+  e.stopPropagation();
+  toggleMusic();
+});
+musicControl.addEventListener('touchend', function(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  toggleMusic();
+}, { passive: false });
 
 // ── DOM READY ──────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded',function(){
